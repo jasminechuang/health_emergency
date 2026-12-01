@@ -179,6 +179,10 @@
                 <i class="fa-solid fa-weight-scale"></i>
                 <span>計算 BMI</span>
             </button>
+            <button onclick="switchMainView('medicalDirectory')" class="young-btn bg-sky-700 hover:bg-sky-800 text-white flex items-center justify-center space-x-2 px-3 py-3 shadow-md col-span-2">
+                <i class="fa-solid fa-hospital"></i>
+                <span>全台醫院／診所名錄（健保特約院所）</span>
+            </button>
             <button onclick="switchMainView('hospitals')" class="young-btn bg-slate-800 hover:bg-slate-900 text-white flex items-center justify-center space-x-2 px-3 py-3 shadow-md col-span-2">
                 <i class="fa-solid fa-hospital"></i>
                 <span>大醫院與權威醫師查詢</span>
@@ -453,7 +457,12 @@
                 <input type="text" id="aiUserPrompt" placeholder="請描述您的狀況或問題..." class="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl font-medium text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
             </div>
 
-            <label class="flex items-start gap-2 p-3 rounded-xl border border-slate-200 text-xs text-slate-700 leading-relaxed">
+            <label class="flex items-start gap-2 p-3 rounded-xl border border-emerald-200 bg-emerald-50 text-xs text-emerald-900 leading-relaxed">
+                <input type="checkbox" id="aiOfflineOnly" class="mt-0.5" onchange="handleOfflineOnlyChange(this)">
+                <span><strong>只使用離線內建分析（不傳送任何資料）</strong>：用本網站內建的疾病與藥品資料比對您輸入的文字，不需網路、不需同意、不會上傳。無法解讀照片，請用文字描述症狀。沒有網路時會自動使用。</span>
+            </label>
+
+            <label id="aiConsentLabel" class="flex items-start gap-2 p-3 rounded-xl border border-slate-200 text-xs text-slate-700 leading-relaxed">
                 <input type="checkbox" id="aiConsent" class="mt-0.5" onchange="handleConsentChange(this)">
                 <span>我同意將照片（如有）及文字描述傳送至 Google Gemini 進行分析。我了解這是 AI 參考資訊，不是醫療診斷，且照片不會由本網站保存。</span>
             </label>
@@ -490,9 +499,29 @@
     </div>
 
     <!-- 視圖：全台大醫院與權威醫師 -->
+    <!-- 視圖：全台醫院／診所名錄 -->
+    <div id="view-medicalDirectory" class="view-section hidden">
+        <div class="flex items-center gap-2 mb-1">
+            <button type="button" onclick="switchMainView('home')" aria-label="回首頁" title="回首頁" class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold shadow"><i class="fa-solid fa-arrow-left"></i><span>首頁</span></button>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900 leading-snug">🏥 全台醫院／診所名錄</h2>
+        </div>
+        <p class="text-slate-500 text-xs mb-3">依縣市、鄉鎮市區、類型查詢健保特約的醫學中心、區域醫院、地區醫院與診所，可一鍵撥號或開啟地圖。資料來源：衛生福利部中央健康保險署（政府資料開放授權條款第 1 版）。<span id="med-updated"></span></p>
+        <div class="p-2.5 mb-3 bg-rose-50 border border-rose-100 rounded-xl text-[11px] text-rose-800 font-medium">緊急或危及生命時請直接撥打 <a href="tel:119" class="font-bold underline">119</a>，不要等待查詢。出發前建議先電話確認看診時間。</div>
+        <div class="grid grid-cols-2 gap-2 mb-2">
+            <select id="med-city" onchange="medOnCityChange()" class="px-3 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-sky-500"><option value="">選擇縣市</option></select>
+            <select id="med-district" onchange="medRender(true)" class="px-3 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-sky-500" disabled><option value="">全部鄉鎮市區</option></select>
+        </div>
+        <div class="flex flex-wrap gap-1.5 mb-2" id="med-type-chips"></div>
+        <input type="text" id="med-keyword" oninput="medRender(true)" placeholder="搜尋院所名稱、地址或科別（例如：小兒科、牙科、骨科）" class="w-full px-4 py-3 bg-white border border-slate-300 rounded-xl font-medium text-xs mb-3 focus:outline-none focus:ring-2 focus:ring-sky-500">
+        <div id="med-status" class="text-xs text-slate-500 mb-2"></div>
+        <div id="med-list" class="space-y-2"></div>
+        <button id="med-more" onclick="medShowMore()" class="hidden w-full mt-3 py-2.5 bg-white border border-slate-300 hover:border-sky-500 rounded-xl text-xs font-bold text-sky-700">顯示更多</button>
+    </div>
+
     <div id="view-hospitals" class="view-section hidden">
         <div class="flex items-center gap-2 mb-1"><button type="button" onclick="switchMainView('home')" aria-label="回首頁" title="回首頁" class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold shadow"><i class="fa-solid fa-arrow-left"></i><span>首頁</span></button><h2 class="text-base sm:text-lg font-bold text-slate-900 leading-snug">🏥 全台大醫院與權威醫師查詢</h2></div>
         <p class="text-slate-500 text-xs mb-3">快速尋找醫學中心、院長與知名主治醫師專長。</p>
+        <button onclick="switchMainView('medicalDirectory')" class="w-full mb-3 py-2.5 bg-sky-700 hover:bg-sky-800 text-white font-bold text-xs rounded-xl shadow flex items-center justify-center gap-2"><i class="fa-solid fa-hospital"></i><span>查詢全台所有醫院與診所（依縣市／鄉鎮）</span></button>
         <input type="text" id="doctorSearchInput" oninput="filterHospitalsByDoctorOrSpecialty()" placeholder="🔍 搜尋醫師姓名或專長（例如：心臟移植、換肝、腦瘤...）" class="w-full px-4 py-3 bg-teal-50/50 border border-teal-200 rounded-xl font-medium text-xs mb-3 focus:outline-none focus:ring-2 focus:ring-teal-500">
         <div class="flex flex-wrap gap-1.5 mb-4">
             <button onclick="filterHospitalsByCity('全部')" class="px-3 py-1.5 bg-teal-700 text-white rounded-lg font-semibold text-xs">全部</button>
@@ -1457,6 +1486,9 @@ window.KB_LIFE = {
         } else if (viewName === 'diseases') {
             document.getElementById('view-diseases').classList.remove('hidden');
             renderKbDiseases();
+        } else if (viewName === 'medicalDirectory') {
+            document.getElementById('view-medicalDirectory').classList.remove('hidden');
+            medInit();
         } else if (viewName === 'lifeStage') {
             document.getElementById('view-lifeStage').classList.remove('hidden');
             renderLifeStage();
@@ -1629,12 +1661,24 @@ window.KB_LIFE = {
             showAiStatus('請上傳或拍攝一張照片，或在下方文字欄描述您的症狀後再分析。', 'error');
             return;
         }
+        const offlineOnly = document.getElementById('aiOfflineOnly').checked;
+        const runOffline = function(reason) {
+            const resultArea = document.getElementById('aiResultArea');
+            const resultText = document.getElementById('aiResultText');
+            const text = typedPrompt;
+            if (!text) {
+                showAiStatus('離線分析無法解讀照片，請在「症狀描述」欄用文字描述您的狀況（例如：寶寶背上起紅疹兩天、很癢、沒發燒），再按一次分析。', 'error');
+                return;
+            }
+            const md = offlineAnalyze(text, document.getElementById('aiMode').value, document.getElementById('aiAge').value);
+            resultText.innerHTML = renderAiMarkdown(md);
+            resultArea.classList.remove('hidden');
+            showAiStatus(reason + ' 以下是內建資料的參考資訊，不能取代醫療診斷。', 'success');
+        };
+        if (offlineOnly) { runOffline('已使用離線內建分析（沒有傳送任何資料）。'); return; }
+        if (!navigator.onLine) { runOffline('目前沒有網路，已自動改用離線內建分析。'); return; }
         if (!document.getElementById('aiConsent').checked) {
-            showAiStatus('尚未取得同意。勾選同意傳送照片至 Google Gemini 後，才會上傳任何資料。', 'error');
-            return;
-        }
-        if (!navigator.onLine) {
-            showAiStatus('目前沒有網路連線，AI 分析需要連線才能使用。疾病大百科、急救指南等內容仍可離線查看。', 'error');
+            showAiStatus('尚未取得同意。勾選同意傳送照片至 Google Gemini 後，才會上傳任何資料；或勾選「只使用離線內建分析」。', 'error');
             return;
         }
         if (!AI_VISION_ENDPOINT || (AI_VISION_ENDPOINT === '/api/vision/analyze__never' && (location.protocol === 'file:' || location.hostname.endsWith('github.io')))) {
@@ -1668,7 +1712,11 @@ window.KB_LIFE = {
             showAiStatus('分析完成。以下是 AI 參考資訊，不能取代醫療診斷。若情況可能緊急，請立即聯絡當地緊急服務（台灣 119）。', 'success');
         } catch (error) {
             const message = (error.name === 'TimeoutError' || error.name === 'AbortError') ? '分析逾時，請檢查網路後再試。' : error.name === 'TypeError' ? `無法連線至 AI 分析服務（可能是網路、CORS 或 ALLOWED_ORIGIN 設定問題）。[${AI_VISION_ENDPOINT}]` : error.message;
-            showAiStatus(message + ' 照片只在本次請求中使用，請稍後重試或改由專業醫療人員評估。', 'error');
+            if (typedPrompt && (error.name === 'TypeError' || error.name === 'TimeoutError' || error.name === 'AbortError')) {
+                runOffline('無法連線至 AI 服務，已自動改用離線內建分析。');
+            } else {
+                showAiStatus(message + ' 照片只在本次請求中使用，請稍後重試或改由專業醫療人員評估。', 'error');
+            }
         } finally {
             loading.classList.add('hidden');
             button.disabled = false;
@@ -2260,6 +2308,267 @@ window.KB_LIFE = {
     };
 
 
+    // ===== 離線內建資料分析（不使用 AI、不上傳資料）=====
+    // 以使用者輸入的文字，比對內建的疾病大百科、全齡疾病與藥品資料，產生參考資訊。
+    // 無法解讀照片；結果只是依關鍵字比對，不是診斷。
+    const OFFLINE_SYNONYMS = {
+        '起疹子': ['疹', '紅疹', '皮疹', '蕁麻疹', '濕疹', '痱子', '水痘', '搔癢'],
+        '疹子': ['疹', '紅疹', '皮疹', '蕁麻疹', '濕疹', '痱子', '水痘'],
+        '紅疹': ['疹', '紅疹', '濕疹', '蕁麻疹', '痱子'],
+        '紅點': ['疹', '紅疹', '丘疹'],
+        '長水泡': ['水泡', '水痘', '皰疹', '燙傷', '手足口'],
+        '水泡': ['水泡', '水痘', '皰疹', '燙傷', '手足口'],
+        '發燒': ['發燒', '發熱', '高燒', '體溫'],
+        '發熱': ['發燒', '發熱', '高燒'],
+        '燒': ['發燒', '高燒'],
+        '拉肚子': ['腹瀉', '腸胃炎', '水便'],
+        '腹瀉': ['腹瀉', '腸胃炎', '水便'],
+        '嘔吐': ['嘔吐', '腸胃炎', '噁心'],
+        '想吐': ['噁心', '嘔吐', '腸胃炎'],
+        '吐': ['嘔吐', '噁心'],
+        '肚子痛': ['腹痛', '腸胃', '闌尾', '胃痛', '絞痛'],
+        '胃痛': ['胃痛', '胃', '潰瘍', '逆流'],
+        '腹痛': ['腹痛', '腸胃', '闌尾', '絞痛'],
+        '頭痛': ['頭痛', '偏頭痛'],
+        '頭暈': ['頭暈', '眩暈', '暈厥'],
+        '咳嗽': ['咳嗽', '支氣管', '氣喘', '肺炎', '感冒'],
+        '喉嚨痛': ['喉嚨', '咽喉', '扁桃腺', '感冒'],
+        '流鼻水': ['鼻水', '鼻炎', '感冒', '鼻塞'],
+        '鼻塞': ['鼻塞', '鼻炎', '鼻竇'],
+        '胸痛': ['胸痛', '心絞痛', '心肌梗塞', '胸悶'],
+        '胸悶': ['胸悶', '心絞痛', '氣喘'],
+        '喘': ['喘', '呼吸困難', '氣喘', '氣胸'],
+        '呼吸困難': ['呼吸困難', '喘', '氣喘', '肺'],
+        '癢': ['搔癢', '癢', '濕疹', '蕁麻疹', '蚊蟲', '疥瘡'],
+        '很癢': ['搔癢', '癢', '濕疹', '蕁麻疹', '疥瘡'],
+        '腫': ['腫', '紅腫', '水腫'],
+        '紅腫': ['紅腫', '蜂窩', '膿', '感染'],
+        '流膿': ['膿', '感染', '蜂窩', '膿瘍'],
+        '擦傷': ['擦傷', '傷口', '割傷'],
+        '割傷': ['割傷', '傷口', '擦傷'],
+        '傷口': ['傷口', '擦傷', '割傷', '感染'],
+        '燙傷': ['燙傷', '水泡'],
+        '瘀青': ['瘀青', '扭傷', '撞傷'],
+        '扭傷': ['扭傷', '韌帶', '拉傷'],
+        '腰痛': ['腰痛', '下背痛', '椎間盤'],
+        '背痛': ['背痛', '腰痛', '下背痛'],
+        '膝蓋痛': ['膝', '退化性關節炎'],
+        '關節痛': ['關節', '關節炎', '痛風'],
+        '肩膀痛': ['肩', '五十肩'],
+        '眼睛紅': ['結膜炎', '紅眼', '眼'],
+        '眼睛痛': ['眼', '青光眼', '角膜'],
+        '耳朵痛': ['中耳炎', '耳'],
+        '牙痛': ['牙', '蛀牙', '牙齦'],
+        '尿尿痛': ['泌尿道感染', '膀胱炎', '排尿'],
+        '頻尿': ['頻尿', '泌尿道感染', '攝護腺'],
+        '便秘': ['便秘'],
+        '失眠': ['失眠', '睡眠'],
+        '睡不著': ['失眠', '睡眠'],
+        '心悸': ['心悸', '心律不整'],
+        '抽搐': ['抽搐', '熱痙攣', '癲癇'],
+        '黃疸': ['黃疸', '肝'],
+        '血便': ['血便', '痔瘡', '出血'],
+        '流鼻血': ['鼻出血'],
+        '蚊子': ['蚊蟲', '叮咬'],
+        '被咬': ['咬傷', '叮咬', '蚊蟲'],
+        '尿布': ['尿布疹'],
+        '香港腳': ['足癬', '黴菌'],
+        '脫皮': ['脫皮', '黴菌', '濕疹', '乾癬'],
+        '乾癢': ['乾燥', '搔癢', '濕疹', '皮膚搔癢']
+    };
+    const OFFLINE_STOP = ['我', '的', '了', '是', '有', '在', '很', '好', '一直', '最近', '今天', '昨天', '已經', '還有', '而且', '但是', '可以', '怎麼', '怎麼辦', '什麼', '請問', '覺得', '一點', '一下', '兩天', '三天', '一天', '幾天', '會', '不', '也', '都', '就', '和', '跟', '又', '想', '要'];
+    const OFFLINE_AGE_CODE = [['新生兒', 'N'], ['嬰兒', 'B'], ['幼兒', 'T'], ['兒童', 'C'], ['青少年', 'A'], ['孕婦', 'P'], ['高齡', 'E'], ['成人', 'D']];
+
+    // 常見症狀的「讓症狀改善」參考表（皆為一般衛教，不含劑量）
+    const OFFLINE_REMEDIES = [
+        { keys: ['濕疹', '異位性', '乾癢', '皮膚搔癢', '搔癢', '脫皮'], title: '皮膚乾癢／濕疹類', text: '每天多次擦無香料的保濕乳霜（洗澡後三分鐘內最有效）；洗澡水溫不要太熱；穿棉質衣物；剪短指甲避免抓破。止癢可冷敷。外用類固醇藥膏屬於需要醫師評估的藥，臉部、皺褶處與嬰幼兒不要自行長期使用。' },
+        { keys: ['尿布疹'], title: '尿布疹', text: '勤換尿布、用清水沖洗後拍乾、讓屁股透氣；塗含氧化鋅的護膚膏當隔離層。若出現邊界清楚的鮮紅斑與周圍小紅點，可能是黴菌感染，請就醫。' },
+        { keys: ['痱子', '汗疹'], title: '痱子', text: '保持涼爽乾燥、穿透氣衣物、洗澡後擦乾，避免塗厚重油膏。' },
+        { keys: ['黴菌', '足癬', '香港腳', '體癬', '股癬'], title: '黴菌感染', text: '保持患處乾燥通風；常見的非處方選擇是「抗黴菌藥膏」，需依包裝說明用到足夠的療程，症狀消失後仍可能要繼續。不要單用類固醇藥膏處理。糖尿病患者請先就醫。' },
+        { keys: ['蚊蟲', '叮咬'], title: '蚊蟲叮咬', text: '冷敷減輕腫癢；避免抓破；可考慮局部止癢產品。若出現大範圍蕁麻疹、嘴唇或喉嚨腫，請立即就醫。' },
+        { keys: ['蕁麻疹'], title: '蕁麻疹', text: '避開可疑食物、藥物與誘因，冷敷、穿寬鬆衣物；抗組織胺屬於可由藥師或醫師評估的藥，兒童與孕婦請先詢問。嘴唇、喉嚨腫或呼吸困難立即撥 119。' },
+        { keys: ['擦傷', '割傷', '傷口'], title: '一般小傷口', text: '先用肥皂與流動清水沖洗，直接加壓止血，覆蓋乾淨敷料並保持傷口濕潤；常見非處方選擇有傷口護理敷料與局部抗生素藥膏（先看包裝禁忌）。傷口深、無法止血、髒污、動物咬傷或紅腫化膿請就醫。' },
+        { keys: ['燙傷'], title: '燙傷', text: '依「沖、脫、泡、蓋、送」：用流動冷水沖洗，輕輕脫去衣物，冷水浸泡至疼痛緩解，乾淨紗布覆蓋，送醫。不要塗牙膏、醬油或偏方，不要刺破水泡。' },
+        { keys: ['瘀青', '扭傷', '拉傷', '韌帶'], title: '扭傷／瘀青', text: '依 RICE：休息、冰敷、加壓包紮、抬高患肢；之後逐步活動。無法負重或明顯變形需照 X 光。' },
+        { keys: ['發燒', '發熱', '高燒'], title: '發燒', text: '補充水分與休息，穿著透氣；不舒服時可依藥袋或醫師、藥師指示使用退燒藥。不要用酒精擦浴。未滿 3 個月嬰兒發燒，請立即就醫。' },
+        { keys: ['腸胃炎', '腹瀉', '嘔吐', '水便'], title: '腸胃炎／腹瀉', text: '少量多次補充水分與口服電解質液，逐步恢復清淡飲食；不要自行止瀉。血便、持續高燒、無法喝水、尿量明顯減少需就醫。' },
+        { keys: ['咳嗽', '感冒', '喉嚨', '鼻水', '鼻塞'], title: '感冒／咳嗽', text: '休息、多喝溫水、保持空氣濕度；鼻塞可用生理食鹽水沖洗。成藥請先看年齡限制，嬰幼兒與孕婦先問醫師或藥師。呼吸困難、持續高燒需就醫。' },
+        { keys: ['胃痛', '逆流', '潰瘍', '消化不良'], title: '胃痛／胃酸逆流', text: '少量多餐、睡前三小時不進食、避免咖啡酒精與辛辣油膩、不要自行長期吃止痛藥。持續症狀、黑便或吐血請就醫。' },
+        { keys: ['便秘'], title: '便秘', text: '增加水分與蔬果纖維、規律運動與定時如廁。血便、細條便或體重下降需檢查。' },
+        { keys: ['頭痛'], title: '頭痛', text: '休息、補水、放鬆肩頸、規律作息；避免長期過量自行服用止痛藥。突發最劇烈頭痛、發燒頸僵、肢體無力需立即就醫。' },
+        { keys: ['腰痛', '下背痛', '落枕', '五十肩', '肩'], title: '肌肉骨骼痠痛', text: '短期熱敷、保持適度活動、避免久坐與突然用力；痠痛貼布與外用止痛藥膏需看包裝禁忌。下肢無力、大小便異常、發燒或外傷後劇痛需就醫。' },
+        { keys: ['結膜炎', '紅眼', '乾眼'], title: '眼睛不適', text: '勤洗手、不要揉眼、避免共用毛巾；乾眼可用人工淚液。視力下降、劇烈眼痛、畏光需立即就醫。' },
+        { keys: ['口腔潰瘍'], title: '口腔潰瘍', text: '避免辛辣刺激、保持口腔清潔，多數一到兩週自癒；超過兩週未癒需就醫。' },
+        { keys: ['失眠', '睡眠'], title: '睡不好', text: '固定作息、睡前遠離螢幕與咖啡因、臥室暗而安靜；不要自行長期使用安眠藥。' },
+        { keys: ['泌尿道感染', '膀胱炎'], title: '泌尿道感染', text: '多喝水、不憋尿，儘快驗尿；需要抗生素時由醫師開立。發燒、腰痛、血尿需就醫。' },
+        { keys: ['痔瘡', '肛裂'], title: '痔瘡／肛裂', text: '改善便秘、溫水坐浴、避免久坐久蹲。大量出血或劇痛需就醫。' }
+    ];
+    // 藥膏／藥品一般資訊（依成分關鍵字）
+    const OFFLINE_OINTMENTS = [
+        { keys: ['類固醇', 'hydrocortisone', '氫化可體松', 'betamethasone', '倍他米松', 'clobetasol', 'triamcinolone', '去炎鬆', '皮質'], name: '類固醇藥膏', use: '用於濕疹、接觸性皮膚炎等發炎性皮膚問題，可減輕紅、癢、腫。', warn: '不適合黴菌、細菌或病毒感染（可能使感染惡化）；臉部、皺褶、生殖器與嬰幼兒皮膚較薄，不要自行長期使用；強度不同，請依醫師或藥師指示。' },
+        { keys: ['抗生素', 'fusidic', '褐黴素', 'mupirocin', 'bactroban', 'neomycin', 'neosporin', '新黴素', '好立克'], name: '抗生素藥膏', use: '用於小範圍細菌感染的皮膚傷口，如膿痂疹、感染的小擦傷。', warn: '對病毒、黴菌無效；不要長期使用；曾對成分過敏者禁用；傷口深、範圍大或紅腫擴散請就醫。' },
+        { keys: ['抗黴菌', 'clotrimazole', '克黴唑', 'terbinafine', '特比萘芬', 'miconazole', '咪康唑', 'ketoconazole', '足癬', '香港腳'], name: '抗黴菌藥膏', use: '用於足癬、體癬、股癬等黴菌皮膚感染。', warn: '需連續使用足夠的療程；不要與類固醇混用除非醫師指示；用藥後紅腫加劇、起水泡請停用就醫。' },
+        { keys: ['氧化鋅', 'zinc', '護膚膏', '護臀膏'], name: '氧化鋅護膚膏', use: '作為皮膚隔離保護層，常用於尿布疹與輕微刺激性皮炎。', warn: '傷口感染或滲液時不適合；若出現黴菌感染徵象請就醫。' },
+        { keys: ['薄荷', '曼秀雷敦', 'menthol', '樟腦', 'camphor', '清涼'], name: '清涼薄荷／樟腦類軟膏', use: '外用提供清涼感，緩解輕微蚊蟲叮咬、肌肉痠痛的不適。', warn: '不要用在破損皮膚、眼睛與黏膜周圍；嬰幼兒與孕婦使用前請先詢問醫師或藥師。' },
+        { keys: ['喜療妥', '喜療疤', 'hirudoid', 'hiruscar', '肝素', 'heparin', '洋蔥萃取', '疤痕'], name: '瘀青／疤痕護理類藥膏', use: '喜療妥類含類肝素，常用於淺層血腫、瘀青；喜療疤類用於傷口癒合後的疤痕保養。', warn: '不要塗在開放性傷口；有出血傾向或使用抗凝血藥者請先問醫師。' },
+        { keys: ['優碘', 'povidone', '碘', '消毒'], name: '優碘等消毒劑', use: '用於完整傷口周圍的消毒。', warn: '碘過敏者與甲狀腺疾病患者請先詢問醫師；新生兒與孕婦不建議自行大範圍使用；不要長期用於深傷口。' },
+        { keys: ['止癢', '抗組織胺', 'diphenhydramine', 'calamine', '爐甘石'], name: '止癢類外用藥', use: '用於蚊蟲叮咬、輕微接觸性皮膚炎的止癢。', warn: '不要塗在大範圍破損皮膚；嬰幼兒與孕婦使用前先詢問醫師或藥師。' },
+        { keys: ['止痛', '消炎', 'diclofenac', '待克菲那', '酮洛芬', '外用止痛', '痠痛'], name: '外用消炎止痛藥膏／貼布', use: '用於肌肉關節痠痛。', warn: '不要用在破損皮膚；氣喘、腎臟病、對止痛藥過敏者及孕婦請先問醫師或藥師。' },
+        { keys: ['痘', '水楊酸', 'salicylic', '過氧化苯甲醯', 'benzoyl', '維他命a酸', 'retinoid', '類視黃醇'], name: '痘痘外用藥', use: '用於輕中度青春痘。', warn: '可能乾燥、脫皮與刺激；孕婦不要自行使用含類視黃醇的產品；嚴重囊腫請就皮膚科。' },
+        { keys: ['保濕', '乳霜', '凡士林', 'vaseline', '潤膚'], name: '保濕乳霜／凡士林', use: '修復皮膚屏障，是乾癢、濕疹的基本照護。', warn: '傷口感染或滲液時不適合；選擇無香料、低刺激者較佳。' }
+    ];
+    // 需要立刻就醫的警訊關鍵字
+    const OFFLINE_RED_FLAGS = [
+        { re: /(呼吸困難|喘不過氣|喘不上|無法呼吸|嘴唇發紫|發紺|窒息|噎到|哽住)/, msg: '呼吸困難、嘴唇發紫或噎住可能危及生命。' },
+        { re: /(胸痛|胸口痛|胸悶痛|壓迫感).*(冒冷汗|手臂|下巴|喘)|(冒冷汗).*(胸痛|胸口)/, msg: '胸痛合併冒冷汗、手臂或下巴痛、喘，可能是心肌梗塞。' },
+        { re: /(意識不清|昏迷|叫不醒|昏倒|失去意識|癱|抽搐不停)/, msg: '意識改變、昏倒或持續抽搐屬緊急狀況。' },
+        { re: /(臉歪|嘴歪|口齒不清|說話不清|單側無力|半邊無力|一邊無力|突然看不見)/, msg: '臉歪、口齒不清、單側無力是中風徵象，時間就是腦。' },
+        { re: /(大量出血|血流不止|止不住血|吐血|咳血|黑便|柏油便)/, msg: '大量出血、吐血、咳血或黑便需要緊急處理。' },
+        { re: /(喉嚨腫|嘴唇腫|舌頭腫|臉腫).*(喘|呼吸|蕁麻疹|疹)|(蕁麻疹|疹).*(喘|喉嚨緊|呼吸)/, msg: '皮疹合併喉嚨緊、腫脹或呼吸困難，可能是嚴重過敏。' },
+        { re: /(撕裂樣|最劇烈|這輩子最痛).*(頭痛|胸痛|背痛|腹痛)|(頭痛|胸痛|背痛|腹痛).*(撕裂樣|最劇烈|這輩子最痛)/, msg: '突發撕裂樣或「人生最痛」的疼痛需立即就醫。' },
+        { re: /(想自殺|不想活|輕生|自傷)/, msg: '如果有輕生或傷害自己的想法，請立即聯絡 1925（安心專線）、1995（生命線），或撥 119。' }
+    ];
+
+    function offlineAgeCode(ageText) {
+        const hit = OFFLINE_AGE_CODE.find(a => (ageText || '').includes(a[0]));
+        return hit ? hit[1] : '';
+    }
+    function offlineTerms(text) {
+        const t = String(text || '').toLowerCase().replace(/[，。、！？!?,.；;：:（）()\s]+/g, ' ');
+        const terms = new Map();
+        const add = (k, w) => { if (k && k.length >= 1 && !OFFLINE_STOP.includes(k)) terms.set(k, Math.max(terms.get(k) || 0, w)); };
+        Object.keys(OFFLINE_SYNONYMS).forEach(key => {
+            if (t.includes(key)) {
+                add(key, 3);
+                OFFLINE_SYNONYMS[key].forEach(x => add(x, 2));
+            }
+        });
+        // 一般詞彙：以 2 字詞為單位
+        t.split(' ').filter(Boolean).forEach(chunk => {
+            if (/^[a-z0-9\-]+$/.test(chunk)) { if (chunk.length >= 3) add(chunk, 2); return; }
+            for (let i = 0; i < chunk.length - 1; i++) add(chunk.slice(i, i + 2), 1);
+        });
+        return terms;
+    }
+    function offlineScore(entry, terms) {
+        const name = entry.name.toLowerCase();
+        const body = (entry.desc + ' ' + (entry.care || '') + ' ' + (entry.dept || '') + ' ' + (entry.system || entry.area || '')).toLowerCase();
+        let score = 0;
+        terms.forEach((w, k) => {
+            if (name.includes(k)) score += 6 * w;
+            else if (body.includes(k)) score += 1.5 * w;
+        });
+        return score;
+    }
+    function offlineSection(e, label) {
+        return `* **${e.name}**（${label}）\n  * 說明：${e.desc}\n  * 居家處置：${e.care}\n  * 就醫警訊：${e.warn}\n  * 建議科別：${e.dept}`;
+    }
+
+    window.offlineAnalyze = function(text, mode, ageText) {
+        const input = String(text || '').trim();
+        const age = offlineAgeCode(ageText);
+        const lower = input.toLowerCase();
+        const out = [];
+        out.push('### 離線內建資料分析（非 AI、非診斷）');
+        out.push('以下是用本網站內建資料，依您輸入的文字比對出的參考資訊。無法解讀照片內容。');
+        if (ageText) out.push(`患者年齡層：${ageText}`);
+
+        // 警訊
+        const flags = OFFLINE_RED_FLAGS.filter(f => f.re.test(input)).map(f => f.msg);
+        const ageFlag = (age === 'N' || (age === 'B' && /發燒|高燒|發熱/.test(input))) && /(發燒|高燒|發熱|拒奶|嗜睡|黃疸)/.test(input);
+        if (ageFlag) flags.push('新生兒或幼小嬰兒出現發燒、拒奶、嗜睡等狀況，需儘快就醫，不要在家觀察。');
+        if (flags.length) {
+            out.push('### ⚠️ 請優先注意');
+            flags.forEach(m => out.push('* ' + m));
+            out.push('**可能有生命危險時，請立即撥打 119，不要等待分析結果。**');
+        }
+
+        const wantMedicine = mode === 'medicine' || mode === 'both';
+        const wantSymptom = mode !== 'medicine';
+
+        // 症狀比對
+        let matches = [];
+        if (wantSymptom && input) {
+            const terms = offlineTerms(input);
+            const pool = [];
+            window.__kbDiseaseFlat && window.__kbDiseaseFlat.forEach(e => pool.push({ e, label: '疾病大百科・' + e.system, kind: 'disease' }));
+            window.__kbLifeFlat && window.__kbLifeFlat.forEach(e => {
+                const okAge = !age || e.ages.includes('全') || e.ages.includes(age);
+                if (okAge) pool.push({ e, label: '全齡疾病・' + e.area, kind: 'life' });
+            });
+            pool.forEach(p => {
+                let sc = offlineScore(p.e, terms);
+                if (p.kind === 'life' && age) sc *= 1.25;                 // 年齡相符者加權
+                if (p.kind === 'disease' && ['N', 'B', 'T', 'C'].includes(age)) sc *= 0.5; // 兒童較少參考成人疾病
+                p.score = sc;
+            });
+            matches = pool.filter(p => p.score >= 6).sort((a, b) => b.score - a.score);
+            const seen = new Set();
+            matches = matches.filter(m => !seen.has(m.e.name) && seen.add(m.e.name)).slice(0, 4);
+        }
+        if (wantSymptom) {
+            if (matches.length) {
+                out.push('### 1. 內建資料中最相關的項目');
+                out.push('依關鍵字比對，由最相關開始排列；這只代表「文字相符」，不代表您就是這個病。');
+                matches.forEach(m => out.push(offlineSection(m.e, m.label)));
+            } else if (input) {
+                out.push('### 1. 內建資料中最相關的項目');
+                out.push('在內建資料中找不到明確符合的項目。請換個說法（例如：哪個部位、癢或痛、有沒有發燒、持續多久），或到「疾病大百科」「全齡全身疾病」自行瀏覽；身體不適請及早就醫。');
+            } else {
+                out.push('### 1. 內建資料中最相關的項目');
+                out.push('離線模式無法判讀照片，請在「症狀描述」欄用文字描述（例如：寶寶背上起紅疹兩天、很癢、沒發燒），我會用內建資料幫您比對。');
+            }
+
+            // 讓症狀改善的方法
+            const hay = (input + ' ' + matches.map(m => m.e.name + m.e.desc).join(' ')).toLowerCase();
+            const remedies = OFFLINE_REMEDIES.filter(r => r.keys.some(k => hay.includes(k.toLowerCase()))).slice(0, 4);
+            out.push('### 2. 讓症狀改善的方法');
+            if (remedies.length) {
+                remedies.forEach(r => out.push(`* **${r.title}**：${r.text}`));
+            } else {
+                out.push('* 先休息、補充水分、避免已知誘發因素，並觀察症狀變化。');
+            }
+            if (['N', 'B', 'T', 'P'].includes(age)) {
+                out.push('* **特殊族群提醒**：新生兒、嬰幼兒、孕婦與哺乳中不建議自行使用藥膏或成藥，請先詢問醫師或藥師。');
+            }
+            out.push('* 不提供任何劑量、次數或用藥天數；用藥請依包裝、仿單與醫師藥師指示。若兩到三天沒有改善或變嚴重，請就醫。');
+        }
+
+        // 藥膏／藥品
+        if (wantMedicine) {
+            out.push(wantSymptom ? '### 3. 藥膏／藥品資訊' : '### 1. 藥膏／藥品資訊');
+            const names = [];
+            (typeof pharmacyOTC_Database !== 'undefined' ? pharmacyOTC_Database : []).forEach(m => {
+                const keys = [m.name, m.enName, m.category].concat((m.backupBrands || []).map(b => b.name)).join(' ').toLowerCase();
+                const hit = keys.split(/[\s()/、,，]+/).filter(w => w.length >= 2).some(w => lower.includes(w));
+                if (hit) names.push(m);
+            });
+            const oint = OFFLINE_OINTMENTS.filter(o => o.keys.some(k => lower.includes(k.toLowerCase())));
+            if (!names.length && !oint.length) {
+                out.push('離線模式無法辨識包裝照片。請在文字欄輸入藥膏名稱或成分（例如：類固醇、抗生素藥膏、抗黴菌、氧化鋅、喜療妥），我會顯示這類藥的一般說明。');
+                out.push('### 常見藥膏類型一覽');
+                OFFLINE_OINTMENTS.slice(0, 6).forEach(o => out.push(`* **${o.name}**：${o.use}`));
+            } else {
+                names.slice(0, 3).forEach(m => out.push(`* **${m.name}**（${m.category}）：${m.efficacy}`));
+                oint.slice(0, 4).forEach(o => out.push(`* **${o.name}**\n  * 一般用途：${o.use}\n  * 注意事項：${o.warn}`));
+            }
+            out.push('* 使用方式與劑量請以藥品包裝、仿單及藥師或醫師指示為準；嬰幼兒、孕婦、哺乳中與慢性病患者請先詢問醫師或藥師。');
+        }
+
+        out.push('### 重要提醒');
+        out.push('這是離線內建資料的關鍵字比對結果，**不是醫療診斷**，也不如連線 AI 分析完整。若症狀嚴重、持續或讓您擔心，請就醫；緊急狀況請撥打 119。');
+        return out.join('\n');
+    };
+    window.__kbDiseaseFlat = kbDiseaseFlat;
+    window.__kbLifeFlat = kbLifeFlat;
+
+    window.handleOfflineOnlyChange = function(box) {
+        const consentLabel = document.getElementById('aiConsentLabel');
+        if (consentLabel) consentLabel.classList.toggle('opacity-40', box.checked);
+        const status = document.getElementById('aiStatus');
+        if (box.checked && status && status.textContent.includes('同意')) { status.className = 'hidden'; status.textContent = ''; }
+    };
+
     // ===== 離線功能（Service Worker）與連線狀態提示 =====
     (function() {
         const banner = document.getElementById('appBanner');
@@ -2295,6 +2604,109 @@ window.KB_LIFE = {
                     } catch (e) {}
                 }).catch(function() { /* 離線功能不可用時不影響其他功能 */ });
             });
+        }
+    })();
+
+
+    // ===== 全台醫院／診所名錄（資料由 tools/build_medical_data.py 產生，放在 data/medical/）=====
+    (function() {
+        const DIR = './data/medical/';
+        const PAGE = 40;
+        let index = null, loadedCity = '', records = [], filtered = [], shown = 0, activeType = -1, initDone = false;
+        const $ = id => document.getElementById(id);
+        const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        const norm = v => String(v || '').toLowerCase().replace(/台/g, '臺');
+        const TYPE_STYLE = ['bg-rose-100 text-rose-700', 'bg-orange-100 text-orange-700', 'bg-amber-100 text-amber-700', 'bg-sky-100 text-sky-700', 'bg-teal-100 text-teal-700', 'bg-emerald-100 text-emerald-700', 'bg-violet-100 text-violet-700'];
+
+        function setStatus(html) { $('med-status').innerHTML = html; }
+
+        window.medInit = async function() {
+            if (initDone && index) return;
+            setStatus('載入中…');
+            try {
+                const res = await fetch(DIR + 'index.json', { cache: 'no-cache' });
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                index = await res.json();
+                initDone = true;
+                const sel = $('med-city');
+                sel.innerHTML = '<option value="">選擇縣市</option>' + Object.keys(index.cities).map(c => `<option value="${esc(c)}">${esc(c)}（${index.cities[c].count} 家）</option>`).join('');
+                const types = index.types || [];
+                $('med-type-chips').innerHTML = ['全部'].concat(types.filter((t, i) => i < 6)).map((t, i) =>
+                    `<button type="button" onclick="medSetType(${i - 1})" data-t="${i - 1}" class="med-chip px-2.5 py-1 rounded-full text-[11px] font-bold border bg-white text-slate-700 border-slate-300">${esc(t)}</button>`).join('');
+                medPaintChips();
+                if (index.updated) $('med-updated').textContent = '資料更新：' + index.updated;
+                setStatus('請先選擇縣市。');
+            } catch (e) {
+                index = null; initDone = false;
+                setStatus(navigator.onLine
+                    ? '<span class="text-amber-700 font-medium">尚未匯入全台醫療院所資料。（管理者：請依 README 的「全台醫院診所資料」步驟產生並上傳 data/medical/ 資料夾。）目前仍可使用「權威醫師查詢」頁的醫學中心資料。</span>'
+                    : '<span class="text-amber-700 font-medium">目前離線，且尚未儲存名錄資料。請連線後瀏覽一次，之後就能離線查看已瀏覽過的縣市。</span>');
+            }
+        };
+        function medPaintChips() {
+            document.querySelectorAll('#med-type-chips .med-chip').forEach(b => {
+                const on = Number(b.dataset.t) === activeType;
+                b.className = 'med-chip px-2.5 py-1 rounded-full text-[11px] font-bold border ' + (on ? 'bg-sky-700 text-white border-transparent' : 'bg-white text-slate-700 border-slate-300');
+            });
+        }
+        window.medSetType = function(t) { activeType = t; medPaintChips(); medRender(true); };
+        window.medOnCityChange = async function() {
+            const city = $('med-city').value;
+            const dsel = $('med-district');
+            $('med-keyword').value = $('med-keyword').value;
+            if (!city) { records = []; loadedCity = ''; dsel.disabled = true; dsel.innerHTML = '<option value="">全部鄉鎮市區</option>'; $('med-list').innerHTML = ''; $('med-more').classList.add('hidden'); setStatus('請先選擇縣市。'); return; }
+            setStatus('載入 ' + esc(city) + ' 資料中…');
+            try {
+                const res = await fetch(DIR + encodeURIComponent(city) + '.json');
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const data = await res.json();
+                records = data.records || [];
+                loadedCity = city;
+                const ds = (index.cities[city] && index.cities[city].districts) || [];
+                dsel.innerHTML = '<option value="">全部鄉鎮市區</option>' + ds.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+                dsel.disabled = false;
+                medRender(true);
+            } catch (e) {
+                records = []; loadedCity = '';
+                $('med-list').innerHTML = ''; $('med-more').classList.add('hidden');
+                setStatus(navigator.onLine ? '<span class="text-amber-700 font-medium">讀取失敗，請稍後再試。</span>' : '<span class="text-amber-700 font-medium">目前離線，且尚未儲存此縣市資料。連線後瀏覽一次就能離線使用。</span>');
+            }
+        };
+        window.medRender = function(reset) {
+            if (!loadedCity) return;
+            const district = $('med-district').value;
+            const q = norm($('med-keyword').value).trim();
+            filtered = records.filter(r =>
+                (activeType < 0 || r[1] === activeType) &&
+                (!district || r[2] === district) &&
+                (!q || norm(r[0] + r[3] + r[5]).includes(q)));
+            if (reset) shown = 0;
+            const list = $('med-list');
+            if (reset) list.innerHTML = '';
+            const next = filtered.slice(shown, shown + PAGE);
+            list.insertAdjacentHTML('beforeend', next.map(card).join(''));
+            shown += next.length;
+            $('med-more').classList.toggle('hidden', shown >= filtered.length);
+            setStatus(filtered.length ? `共 ${filtered.length} 家，已顯示 ${shown} 家` : '找不到符合的院所，請換個條件。');
+        };
+        window.medShowMore = function() { medRender(false); };
+        function card(r) {
+            const [name, t, district, addr, phone, dept] = r;
+            const typeName = (index.types || [])[t] || '';
+            const digits = String(phone || '').split('#')[0].replace(/\D/g, '');
+            const map = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(name + ' ' + addr);
+            return `<div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-3.5">
+                <div class="flex items-start justify-between gap-2">
+                    <h3 class="font-bold text-slate-900 text-sm">${esc(name)}</h3>
+                    <span class="shrink-0 px-2 py-0.5 ${TYPE_STYLE[t] || TYPE_STYLE[3]} rounded text-[10px] font-bold">${esc(typeName)}</span>
+                </div>
+                <p class="text-xs text-slate-600 mt-1">${esc(addr)}</p>
+                ${dept ? `<p class="text-[11px] text-slate-500 mt-0.5">科別：${esc(dept)}</p>` : ''}
+                <div class="flex gap-2 mt-2">
+                    ${digits ? `<a href="tel:${digits}" class="flex-1 text-center py-2 bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs rounded-lg"><i class="fa-solid fa-phone mr-1"></i>${esc(phone)}</a>` : '<span class="flex-1 text-center py-2 bg-slate-100 text-slate-400 text-xs rounded-lg">無電話資料</span>'}
+                    <a href="${map}" target="_blank" rel="noopener" class="px-3 py-2 bg-white border border-slate-300 hover:border-sky-500 text-sky-700 font-bold text-xs rounded-lg"><i class="fa-solid fa-location-dot mr-1"></i>地圖</a>
+                </div>
+            </div>`;
         }
     })();
 

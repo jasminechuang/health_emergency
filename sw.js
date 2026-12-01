@@ -3,7 +3,7 @@
    - CDN 資源（Tailwind、Font Awesome、Google Fonts）：先用快取，背景更新
    - AI 分析 API（/api/）：永遠不快取、直接走網路
    更新網站內容後，若要強制所有使用者重新抓取資源，把 CACHE_VERSION 加 1。 */
-const CACHE_VERSION = 'health-guide-v1';
+const CACHE_VERSION = 'health-guide-v2';
 const CACHE_NAME = CACHE_VERSION;
 
 const PRECACHE_LOCAL = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
