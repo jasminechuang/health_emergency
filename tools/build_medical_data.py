@@ -16,6 +16,9 @@
   3. 把產生的 data/medical/ 資料夾上傳到 GitHub 並部署。
 
 資料來源：衛生福利部中央健康保險署，政府資料開放授權條款第 1 版。
+（選用）醫院評鑑：到 https://data.gov.tw/dataset/6271 下載「衛生福利部評鑑合格之醫院名單」CSV，
+       同樣放進 data-src/。程式會自動辨識（欄位含「醫院評鑑評鑑結果」），並比對到醫院卡片上，
+       顯示「醫院評鑑合格」「教學醫院」與效期；只比對醫院（醫學中心、區域醫院、地區醫院），診所沒有此資料。
 本程式只收錄「仍在營業」的機構（有終止合約或歇業日期且早於今天者會被排除）。
 只使用 Python 標準函式庫。
 """
@@ -56,16 +59,19 @@ def first(row, *keys):
 
 
 def parse_date(v):
-    v = v.strip()
+    """支援西元（2024-01-31、20240131）與民國（113/1/31、1130131）格式；無法判讀回傳 None。"""
+    v = (v or '').strip()
     if not v or set(v) <= {'0'}:
         return None
-    m = re.match(r'^(\d{4})[-/.]?(\d{1,2})[-/.]?(\d{1,2})', v)
     try:
+        if re.fullmatch(r'\d{8}', v):
+            return datetime.date(int(v[:4]), int(v[4:6]), int(v[6:8]))
+        if re.fullmatch(r'\d{6,7}', v):
+            return datetime.date(int(v[:-4]) + 1911, int(v[-4:-2]), int(v[-2:]))
+        m = re.match(r'^(\d{2,4})[-/.](\d{1,2})[-/.](\d{1,2})', v)
         if m:
-            return datetime.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
-        m = re.match(r'^(\d{2,3})(\d{2})(\d{2})$', v)       # 民國年，如 1130101
-        if m:
-            return datetime.date(int(m.group(1)) + 1911, int(m.group(2)), int(m.group(3)))
+            y = int(m.group(1))
+            return datetime.date(y if len(m.group(1)) == 4 else y + 1911, int(m.group(2)), int(m.group(3)))
     except ValueError:
         return None
     return None
@@ -113,6 +119,37 @@ def split_addr(addr):
     return '其他', '', addr
 
 
+def norm_name(v):
+    v = re.sub(r'[\s（）()\-－─_、,，.．]', '', (v or ''))
+    return v.replace('台', '臺')
+
+
+def digits(v):
+    return re.sub(r'\D', '', v or '')
+
+
+def parse_until(row):
+    """回傳醫院評鑑效期的結束日（ISO 字串）或 None。"""
+    end = first(row, '醫院評鑑合格效期訖日(民國年月日)', '醫院評鑑合格效期訖日', '醫院評鑑效期訖日')
+    if not end:
+        rng = first(row, '醫院評鑑效期', '醫院評鑑合格效期')
+        m = re.search(r'[-~－～至]\s*(\d{2,3})[/.\-](\d{1,2})[/.\-](\d{1,2})\s*$', rng or '')
+        if m:
+            try:
+                return datetime.date(int(m.group(1)) + 1911, int(m.group(2)), int(m.group(3))).isoformat()
+            except ValueError:
+                return None
+        return None
+    d = parse_date(end)
+    return d.isoformat() if d else None
+
+
+def is_accreditation(rows):
+    if not rows:
+        return False
+    return any('醫院評鑑' in k and '結果' in k for k in rows[0].keys())
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--src', default='data-src')
@@ -127,8 +164,14 @@ def main():
     today = datetime.date.today()
     seen, by_city = set(), {}
     stats = {'讀入': 0, '已歇業排除': 0, '非醫院診所排除': 0, '重複排除': 0, '日期無法判讀': 0}
+    acc_rows = []
+    code_map = {}
     for path in files:
         rows = read_rows(path)
+        if is_accreditation(rows):
+            print('讀取 %s：%d 筆（醫院評鑑名單）' % (os.path.basename(path), len(rows)))
+            acc_rows.extend(rows)
+            continue
         print('讀取 %s：%d 筆' % (os.path.basename(path), len(rows)))
         for r in rows:
             stats['讀入'] += 1
@@ -154,7 +197,61 @@ def main():
             seen.add(code)
             city, district, addr = split_addr(first(r, '地址', '機構地址'))
             dept = first(r, '診療科別')[:60]
-            by_city.setdefault(city, []).append([name, t, district, addr, clean_phone(r), dept])
+            owner = first(r, '權屬別名稱')[:8]
+            rec = [name, t, district, addr, clean_phone(r), dept, owner]
+            by_city.setdefault(city, []).append(rec)
+            code_map[code] = rec
+
+    # ---- 醫院評鑑比對 ----
+    acc_stats = {'評鑑名單筆數': len(acc_rows), '已過期略過': 0, '以代碼比對': 0, '以電話比對': 0, '以名稱比對': 0, '未能比對': 0}
+    unmatched = []
+    if acc_rows:
+        hospitals = [rec for recs in by_city.values() for rec in recs if rec[1] in (0, 1, 2)]
+        by_phone, by_name = {}, {}
+        for rec in hospitals:
+            d = digits(rec[4])
+            if len(d) >= 7:
+                by_phone.setdefault(d[-8:], []).append(rec)
+            by_name.setdefault(norm_name(rec[0]), []).append(rec)
+        today_iso = today.isoformat()
+        for r in acc_rows:
+            result = first(r, '醫院評鑑評鑑結果', '醫院評鑑結果')
+            level = '優等' if '優等' in result else ('合格' if '合格' in result else '')
+            if not level:
+                continue
+            until = parse_until(r)
+            if until and until < today_iso:
+                acc_stats['已過期略過'] += 1
+                continue
+            teach_txt = first(r, '教學醫院評鑑結果', '教學醫院評鑑評鑑結果')
+            teaching = 1 if (teach_txt and '非教學' not in teach_txt and '教學' in teach_txt) else 0
+            name = first(r, '醫院名稱', '機構名稱')
+            city_acc = norm_key(first(r, '所在縣市')).replace('台', '臺')
+            code = first(r, '醫療機構代碼', '醫事機構代碼')
+            target, how = None, ''
+            if code and code in code_map and code_map[code][1] in (0, 1, 2):
+                target, how = code_map[code], '以代碼比對'
+            if target is None:
+                ph = digits(first(r, '醫院電話', '機構電話', '電話'))
+                cands = by_phone.get(ph[-8:], []) if len(ph) >= 7 else []
+                if len(cands) == 1:
+                    target, how = cands[0], '以電話比對'
+            if target is None:
+                n = norm_name(name)
+                cands = by_name.get(n, [])
+                if not cands and len(n) >= 6:
+                    cands = [rec for k, v in by_name.items() if (n in k or k in n) and len(k) >= 6 for rec in v
+                             if not city_acc or rec[3].startswith(city_acc)]
+                if len(cands) == 1:
+                    target, how = cands[0], '以名稱比對'
+            if target is None:
+                acc_stats['未能比對'] += 1
+                unmatched.append(name)
+                continue
+            acc_stats[how] += 1
+            while len(target) < 7:
+                target.append('')
+            target[7:] = [[level, until or '', teaching]]
 
     os.makedirs(a.out, exist_ok=True)
     for old in glob.glob(os.path.join(a.out, '*.json')):
@@ -183,6 +280,12 @@ def main():
     print('\n完成：共收錄 %d 家，輸出到 %s' % (total, a.out))
     for k, v in stats.items():
         print('  %s：%d' % (k, v))
+    if acc_rows:
+        print('\n醫院評鑑比對：')
+        for k, v in acc_stats.items():
+            print('  %s：%d' % (k, v))
+        if unmatched:
+            print('  未能比對的醫院（前 15 筆）：' + '、'.join(unmatched[:15]))
     for c, v in ordered.items():
         print('  %s：%d 家' % (c, v['count']))
     if '其他' in ordered:
