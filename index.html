@@ -137,6 +137,10 @@
 
     <!-- 視圖：首頁指引 -->
     <div id="view-home" class="view-section">
+        <!-- 內容審閱提示：待醫師／藥師審閱完成後，可刪除下面這個區塊 -->
+        <div id="review-notice" class="mb-3 p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 leading-relaxed" role="note">
+            <i class="fa-solid fa-circle-info mr-1"></i><strong>內容尚未經專業審閱。</strong>本網站為一般衛教資訊，不能取代醫師診斷或治療；若症狀嚴重或讓您擔心，請就醫。緊急狀況請直接撥打 <a href="tel:119" class="font-bold underline">119</a>。
+        </div>
         <!-- 功能按鈕選單區塊 -->
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-4">
             <button onclick="switchMainView('home')" class="young-btn bg-teal-700 hover:bg-teal-800 text-white flex items-center justify-center space-x-2 px-3 py-3 shadow-md">
@@ -507,6 +511,11 @@
         </div>
         <p class="text-slate-500 text-xs mb-3">依縣市、鄉鎮市區、類型查詢健保特約的醫學中心、區域醫院、地區醫院與診所，可一鍵撥號或開啟地圖。院所資料來源：衛生福利部中央健康保險署；醫院評鑑與教學醫院資訊來自衛生福利部評鑑合格醫院名單（皆為政府資料開放授權條款第 1 版）。評鑑僅適用醫院，診所沒有此資料；「評鑑合格」代表通過評鑑，並非星等或排名。<span id="med-updated"></span></p>
         <div class="p-2.5 mb-3 bg-rose-50 border border-rose-100 rounded-xl text-[11px] text-rose-800 font-medium">緊急或危及生命時請直接撥打 <a href="tel:119" class="font-bold underline">119</a>，不要等待查詢。出發前建議先電話確認看診時間。</div>
+        <div class="p-3 mb-3 bg-sky-50 border border-sky-100 rounded-xl">
+            <button type="button" onclick="medLocate()" class="w-full py-2.5 bg-sky-700 hover:bg-sky-800 text-white font-bold text-xs rounded-lg shadow"><i class="fa-solid fa-location-crosshairs mr-1"></i>找我附近的院所（使用目前位置）</button>
+            <p class="text-[11px] text-sky-900 mt-2 leading-relaxed">按下後瀏覽器會詢問是否允許定位。位置只用於這次查詢、不會儲存；會傳送給 OpenStreetMap 以判斷所在縣市與行政區，開啟 Google 地圖時座標會帶入網址。名單依「行政區」顯示，不是依距離排序。</p>
+            <div id="med-nearby" class="hidden mt-2"></div>
+        </div>
         <div class="grid grid-cols-2 gap-2 mb-2">
             <select id="med-city" onchange="medOnCityChange()" class="px-3 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-sky-500"><option value="">選擇縣市</option></select>
             <select id="med-district" onchange="medRender(true)" class="px-3 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-sky-500" disabled><option value="">全部鄉鎮市區</option></select>
@@ -2711,10 +2720,7 @@ window.KB_LIFE = {
                 initDone = true;
                 const sel = $('med-city');
                 sel.innerHTML = '<option value="">選擇縣市</option>' + Object.keys(index.cities).map(c => `<option value="${esc(c)}">${esc(c)}（${index.cities[c].count} 家）</option>`).join('');
-                const types = index.types || [];
-                $('med-type-chips').innerHTML = ['全部'].concat(types.filter((t, i) => i < 6)).map((t, i) =>
-                    `<button type="button" onclick="medSetType(${i - 1})" data-t="${i - 1}" class="med-chip px-2.5 py-1 rounded-full text-[11px] font-bold border bg-white text-slate-700 border-slate-300">${esc(t)}</button>`).join('');
-                medPaintChips();
+                renderTypeChips();
                 if (index.updated) $('med-updated').textContent = '資料更新：' + index.updated;
                 setStatus('請先選擇縣市。');
             } catch (e) {
@@ -2724,6 +2730,15 @@ window.KB_LIFE = {
                     : '<span class="text-amber-700 font-medium">目前離線，且尚未儲存名錄資料。請連線後瀏覽一次，之後就能離線查看已瀏覽過的縣市。</span>');
             }
         };
+        function renderTypeChips() {
+            const types = (index && index.types) || [];
+            const present = new Set(records.map(r => r[1]));
+            if (activeType >= 0 && !present.has(activeType)) activeType = -1;
+            const list = [[-1, '全部']].concat(types.map((t, i) => [i, t]).filter(x => present.has(x[0])));
+            $('med-type-chips').innerHTML = list.map(x =>
+                `<button type="button" onclick="medSetType(${x[0]})" data-t="${x[0]}" class="med-chip px-2.5 py-1 rounded-full text-[11px] font-bold border bg-white text-slate-700 border-slate-300">${esc(x[1])}</button>`).join('');
+            medPaintChips();
+        }
         function medPaintChips() {
             document.querySelectorAll('#med-type-chips .med-chip').forEach(b => {
                 const on = Number(b.dataset.t) === activeType;
@@ -2735,7 +2750,7 @@ window.KB_LIFE = {
             const city = $('med-city').value;
             const dsel = $('med-district');
             $('med-keyword').value = $('med-keyword').value;
-            if (!city) { records = []; loadedCity = ''; dsel.disabled = true; dsel.innerHTML = '<option value="">全部鄉鎮市區</option>'; $('med-list').innerHTML = ''; $('med-more').classList.add('hidden'); setStatus('請先選擇縣市。'); return; }
+            if (!city) { records = []; loadedCity = ''; renderTypeChips(); dsel.disabled = true; dsel.innerHTML = '<option value="">全部鄉鎮市區</option>'; $('med-list').innerHTML = ''; $('med-more').classList.add('hidden'); setStatus('請先選擇縣市。'); return; }
             setStatus('載入 ' + esc(city) + ' 資料中…');
             try {
                 const res = await fetch(DIR + encodeURIComponent(city) + '.json');
@@ -2743,6 +2758,7 @@ window.KB_LIFE = {
                 const data = await res.json();
                 records = data.records || [];
                 loadedCity = city;
+                renderTypeChips();
                 const ds = (index.cities[city] && index.cities[city].districts) || [];
                 dsel.innerHTML = '<option value="">全部鄉鎮市區</option>' + ds.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
                 dsel.disabled = false;
@@ -2771,6 +2787,60 @@ window.KB_LIFE = {
             setStatus(filtered.length ? `共 ${filtered.length} 家，已顯示 ${shown} 家` : '找不到符合的院所，請換個條件。');
         };
         window.medShowMore = function() { medRender(false); };
+        // ---- 找我附近：取得位置 → 反查縣市／行政區 → 自動帶入篩選；並提供 Google 地圖「附近」捷徑 ----
+        function nearbyLinks(lat, lng) {
+            const items = [['急診／醫院', '急診 醫院', 'fa-truck-medical', 'rose'], ['診所', '診所', 'fa-stethoscope', 'sky'], ['藥局', '藥局', 'fa-pills', 'violet'], ['牙科', '牙醫診所', 'fa-tooth', 'teal']];
+            return '<div class="grid grid-cols-2 gap-2">' + items.map(it => {
+                const url = 'https://www.google.com/maps/search/' + encodeURIComponent(it[1]) + '/@' + lat.toFixed(5) + ',' + lng.toFixed(5) + ',15z';
+                return `<a href="${url}" target="_blank" rel="noopener" class="py-2 text-center bg-white border border-${it[3]}-300 text-${it[3]}-700 font-bold text-xs rounded-lg"><i class="fa-solid ${it[2]} mr-1"></i>附近${it[0]}</a>`;
+            }).join('') + '</div>';
+        }
+        async function reverseRegion(lat, lng) {
+            const url = 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&accept-language=zh-TW&lat=' + lat + '&lon=' + lng;
+            const res = await fetch(url);
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const j = await res.json();
+            const text = Object.values(j.address || {}).concat(j.display_name || '').join(' ').replace(/台/g, '臺');
+            const cities = Object.keys(index.cities).filter(c => c !== '其他');
+            const city = cities.find(c => text.includes(c));
+            const district = city ? ((index.cities[city].districts || []).find(d => text.includes(d)) || '') : '';
+            return { city, district };
+        }
+        window.medLocate = async function() {
+            const box = $('med-nearby');
+            box.classList.remove('hidden');
+            if (!navigator.geolocation) { box.innerHTML = '<p class="text-xs text-amber-700 font-medium">這個瀏覽器不支援定位，請改用下方的縣市選單。</p>'; return; }
+            if (!index) { await window.medInit(); }
+            box.innerHTML = '<p class="text-xs text-slate-600">正在取得目前位置…（請在跳出的視窗按「允許」）</p>';
+            navigator.geolocation.getCurrentPosition(async function(pos) {
+                const lat = pos.coords.latitude, lng = pos.coords.longitude;
+                const links = nearbyLinks(lat, lng);
+                if (!navigator.onLine || !index) {
+                    box.innerHTML = '<p class="text-xs text-amber-700 font-medium mb-2">已取得位置，但目前離線或名錄資料未載入，無法判斷行政區。連線後再試，或直接用下方縣市選單。</p>' + (navigator.onLine ? links : '');
+                    return;
+                }
+                box.innerHTML = '<p class="text-xs text-slate-600 mb-2">已取得位置，正在判斷所在行政區…</p>' + links;
+                try {
+                    const r = await reverseRegion(lat, lng);
+                    if (!r.city) {
+                        box.innerHTML = '<p class="text-xs text-amber-700 font-medium mb-2">無法判斷您在臺灣的哪個縣市（可能不在臺灣，或定位不準）。請改用縣市選單，或用下方 Google 地圖附近搜尋。</p>' + links;
+                        return;
+                    }
+                    $('med-city').value = r.city;
+                    await window.medOnCityChange();
+                    if (r.district) { $('med-district').value = r.district; medRender(true); }
+                    box.innerHTML = `<p class="text-xs text-sky-900 font-bold mb-2"><i class="fa-solid fa-location-dot mr-1"></i>目前定位：${esc(r.city)}${esc(r.district)}（下方名單為此行政區的院所；要看實際距離請用 Google 地圖）</p>` + links;
+                } catch (e) {
+                    box.innerHTML = '<p class="text-xs text-amber-700 font-medium mb-2">暫時無法判斷行政區，請改用縣市選單，或用下方 Google 地圖附近搜尋。</p>' + links;
+                }
+            }, function(err) {
+                const msg = err && err.code === 1 ? '您拒絕了定位。若要使用，請在瀏覽器網址列旁的權限設定中允許本網站取得位置；或直接用縣市選單。'
+                    : err && err.code === 3 ? '取得位置逾時，請到訊號較好的地方再試，或用縣市選單。'
+                    : '目前無法取得位置，請用縣市選單查詢。';
+                box.innerHTML = '<p class="text-xs text-amber-700 font-medium">' + msg + '</p>';
+            }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 });
+        };
+
         function card(r) {
             const name = r[0], t = r[1], district = r[2], addr = r[3], phone = r[4], dept = r[5], owner = r[6], acc = r[7];
             const typeName = (index.types || [])[t] || '';
