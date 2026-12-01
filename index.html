@@ -505,7 +505,7 @@
             <button type="button" onclick="switchMainView('home')" aria-label="回首頁" title="回首頁" class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold shadow"><i class="fa-solid fa-arrow-left"></i><span>首頁</span></button>
             <h2 class="text-base sm:text-lg font-bold text-slate-900 leading-snug">🏥 全台醫院／診所名錄</h2>
         </div>
-        <p class="text-slate-500 text-xs mb-3">依縣市、鄉鎮市區、類型查詢健保特約的醫學中心、區域醫院、地區醫院與診所，可一鍵撥號或開啟地圖。資料來源：衛生福利部中央健康保險署（政府資料開放授權條款第 1 版）。<span id="med-updated"></span></p>
+        <p class="text-slate-500 text-xs mb-3">依縣市、鄉鎮市區、類型查詢健保特約的醫學中心、區域醫院、地區醫院與診所，可一鍵撥號或開啟地圖。院所資料來源：衛生福利部中央健康保險署；醫院評鑑與教學醫院資訊來自衛生福利部評鑑合格醫院名單（皆為政府資料開放授權條款第 1 版）。評鑑僅適用醫院，診所沒有此資料；「評鑑合格」代表通過評鑑，並非星等或排名。<span id="med-updated"></span></p>
         <div class="p-2.5 mb-3 bg-rose-50 border border-rose-100 rounded-xl text-[11px] text-rose-800 font-medium">緊急或危及生命時請直接撥打 <a href="tel:119" class="font-bold underline">119</a>，不要等待查詢。出發前建議先電話確認看診時間。</div>
         <div class="grid grid-cols-2 gap-2 mb-2">
             <select id="med-city" onchange="medOnCityChange()" class="px-3 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-sky-500"><option value="">選擇縣市</option></select>
@@ -523,14 +523,7 @@
         <p class="text-slate-500 text-xs mb-3">快速尋找醫學中心、院長與知名主治醫師專長。</p>
         <button onclick="switchMainView('medicalDirectory')" class="w-full mb-3 py-2.5 bg-sky-700 hover:bg-sky-800 text-white font-bold text-xs rounded-xl shadow flex items-center justify-center gap-2"><i class="fa-solid fa-hospital"></i><span>查詢全台所有醫院與診所（依縣市／鄉鎮）</span></button>
         <input type="text" id="doctorSearchInput" oninput="filterHospitalsByDoctorOrSpecialty()" placeholder="🔍 搜尋醫師姓名或專長（例如：心臟移植、換肝、腦瘤...）" class="w-full px-4 py-3 bg-teal-50/50 border border-teal-200 rounded-xl font-medium text-xs mb-3 focus:outline-none focus:ring-2 focus:ring-teal-500">
-        <div class="flex flex-wrap gap-1.5 mb-4">
-            <button onclick="filterHospitalsByCity('全部')" class="px-3 py-1.5 bg-teal-700 text-white rounded-lg font-semibold text-xs">全部</button>
-            <button onclick="filterHospitalsByCity('台北市')" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-semibold text-xs">台北市</button>
-            <button onclick="filterHospitalsByCity('桃園市')" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-semibold text-xs">桃園市</button>
-            <button onclick="filterHospitalsByCity('台中市')" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-semibold text-xs">台中市</button>
-            <button onclick="filterHospitalsByCity('台南市')" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-semibold text-xs">台南市</button>
-            <button onclick="filterHospitalsByCity('高雄市')" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-semibold text-xs">高雄市</button>
-        </div>
+        <div id="hospital-city-chips" class="flex flex-wrap gap-1.5 mb-4"></div>
         <div id="hospital-list-container" class="space-y-3"></div>
     </div>
 
@@ -1501,7 +1494,9 @@ window.KB_LIFE = {
             document.getElementById('view-bmi').classList.remove('hidden');
         } else if (viewName === 'hospitals') {
             document.getElementById('view-hospitals').classList.remove('hidden');
-            renderHospitalsList(taiwanHospitalsDatabase);
+            window.__hospCity = '全部';
+            paintHospitalCityButtons();
+            applyHospitalFilters();
         }
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
@@ -2061,29 +2056,46 @@ window.KB_LIFE = {
         }).join('');
     };
 
-    window.filterHospitalsByCity = function(city) {
-        if (city === '全部') {
-            renderHospitalsList(taiwanHospitalsDatabase);
-        } else {
-            const filtered = taiwanHospitalsDatabase.filter(h => h.city === city);
-            renderHospitalsList(filtered);
-        }
+    // 縣市按鈕的「已選取」顏色：選中者深綠色加外框，其餘為淺灰色
+    window.__hospCity = '全部';
+    window.paintHospitalCityButtons = function() {
+        const box = document.getElementById('hospital-city-chips');
+        if (!box) return;
+        // 只列出資料庫裡實際有醫院的縣市（依常見順序排列，其餘接在後面）
+        const order = ['台北市', '新北市', '基隆市', '桃園市', '新竹市', '新竹縣', '苗栗縣', '台中市', '彰化縣', '南投縣', '雲林縣', '嘉義市', '嘉義縣', '台南市', '高雄市', '屏東縣', '宜蘭縣', '花蓮縣', '台東縣', '澎湖縣', '金門縣', '連江縣'];
+        const present = Array.from(new Set(taiwanHospitalsDatabase.map(h => h.city)));
+        present.sort((x, y) => {
+            const ix = order.indexOf(x), iy = order.indexOf(y);
+            return (ix < 0 ? 99 : ix) - (iy < 0 ? 99 : iy);
+        });
+        if (window.__hospCity !== '全部' && !present.includes(window.__hospCity)) window.__hospCity = '全部';
+        box.innerHTML = ['全部'].concat(present).map(c => {
+            const on = c === window.__hospCity;
+            const cls = 'hosp-city-btn px-3 py-1.5 rounded-lg font-semibold text-xs transition ' +
+                (on ? 'bg-teal-700 text-white ring-2 ring-teal-300 shadow' : 'bg-slate-100 hover:bg-slate-200 text-slate-700');
+            return `<button type="button" data-city="${c}" aria-pressed="${on}" onclick="filterHospitalsByCity('${c}')" class="${cls}">${c}</button>`;
+        }).join('');
     };
-
-    window.filterHospitalsByDoctorOrSpecialty = function() {
-        const q = document.getElementById('doctorSearchInput').value.toLowerCase().trim();
-        if (!q) {
-            renderHospitalsList(taiwanHospitalsDatabase);
-            return;
-        }
+    window.applyHospitalFilters = function() {
+        const input = document.getElementById('doctorSearchInput');
+        const q = input ? input.value.toLowerCase().trim() : '';
         const filtered = taiwanHospitalsDatabase.filter(h => {
-            const nameMatch = h.name.toLowerCase().includes(q);
-            const cityMatch = h.city.toLowerCase().includes(q);
-            const suptMatch = h.superintendent.toLowerCase().includes(q);
-            const docMatch = h.notableDoctors.some(d => d.name.toLowerCase().includes(q) || d.specialty.toLowerCase().includes(q));
-            return nameMatch || cityMatch || suptMatch || docMatch;
+            if (window.__hospCity !== '全部' && h.city !== window.__hospCity) return false;
+            if (!q) return true;
+            return h.name.toLowerCase().includes(q) ||
+                h.city.toLowerCase().includes(q) ||
+                h.superintendent.toLowerCase().includes(q) ||
+                h.notableDoctors.some(d => d.name.toLowerCase().includes(q) || d.specialty.toLowerCase().includes(q));
         });
         renderHospitalsList(filtered);
+    };
+    window.filterHospitalsByCity = function(city) {
+        window.__hospCity = city;
+        paintHospitalCityButtons();
+        applyHospitalFilters();
+    };
+    window.filterHospitalsByDoctorOrSpecialty = function() {
+        applyHospitalFilters();
     };
 
     window.renderHospitalsList = function(list) {
@@ -2104,15 +2116,19 @@ window.KB_LIFE = {
             `).join('');
 
             return `
-                <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3">
+                <div data-card class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3">
                     <div class="flex items-center justify-between">
                         <h3 class="font-bold text-slate-900 text-base">${h.name}</h3>
-                        <a href="tel:${h.phone}" class="px-3 py-1.5 bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs rounded-xl shadow transition">
-                            <i class="fa-solid fa-phone mr-1"></i> ${h.phone}
-                        </a>
                     </div>
-                    <p class="text-xs text-slate-600">📍 地址：${h.address}</p>
+                    <p class="text-xs text-slate-700">📍 <span class="text-slate-400">地址　</span>${h.address}</p>
+                    <p class="text-xs text-slate-700">☎️ <span class="text-slate-400">電話　</span><span class="font-medium select-all">${h.phone}</span></p>
                     <p class="text-xs text-slate-600">👔 院長：<span class="font-bold text-slate-800">${h.superintendent}</span></p>
+                    <div data-rating class="hidden p-2.5 bg-amber-50 border border-amber-100 rounded-xl"></div>
+                    <div class="grid grid-cols-3 gap-2">
+                        <button type="button" data-name="${h.name.replace(/"/g, '')}" data-addr="${h.address.replace(/"/g, '')}" onclick="showPlaceRating(this)" class="py-2.5 bg-white border border-amber-300 text-amber-700 font-bold text-xs rounded-lg"><i class="fa-solid fa-star mr-1"></i>評價</button>
+                        <a href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(h.name + ' ' + h.address)}" target="_blank" rel="noopener" class="py-2.5 text-center bg-white border border-sky-300 text-sky-700 font-bold text-xs rounded-lg"><i class="fa-solid fa-route mr-1"></i>導航</a>
+                        <button type="button" onclick="confirmCall('${h.phone}', '${h.name.replace(/'/g, '')}')" class="py-2.5 bg-white border border-teal-300 text-teal-700 font-bold text-xs rounded-lg"><i class="fa-solid fa-phone mr-1"></i>撥打</button>
+                    </div>
                     <div>
                         <h5 class="font-bold text-slate-800 text-xs mb-1.5">🌟 權威醫師與專長：</h5>
                         <div class="space-y-1.5">${docsHTML}</div>
@@ -2608,6 +2624,71 @@ window.KB_LIFE = {
     })();
 
 
+    // ===== 共用：撥號前確認（避免誤觸）、複製地址、Google 地圖評價 =====
+    window.confirmCall = function(phone, name) {
+        const digits = String(phone || '').split('#')[0].replace(/\D/g, '');
+        if (!digits) return;
+        if (window.confirm('要撥打「' + (name || '此院所') + '」的電話嗎？\n' + phone + '\n\n（緊急狀況請直接撥 119）')) {
+            window.location.href = 'tel:' + digits;
+        }
+    };
+    window.copyText = async function(btn, text) {
+        let ok = false;
+        try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
+            try {
+                const ta = document.createElement('textarea');
+                ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+                document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); document.body.removeChild(ta);
+            } catch (e2) {}
+        }
+        const old = btn.textContent;
+        btn.textContent = ok ? '已複製' : '複製失敗';
+        setTimeout(() => { btn.textContent = old; }, 1500);
+    };
+    const PLACE_RATING_ENDPOINT = 'https://healthemergency.vercel.app/api/place-rating';
+    const ratingCache = new Map();   // 只存在這次開啟網頁期間，不寫入儲存空間
+    const starsText = r => { const n = Math.max(0, Math.min(5, Math.round(r))); return '★'.repeat(n) + '☆'.repeat(5 - n); };
+    function ratingBox(btn) { return btn.closest('[data-card]').querySelector('[data-rating]'); }
+    function paintRating(box, data, mapsUrl) {
+        const link = `<a href="${esc2(data.mapsUri || mapsUrl)}" target="_blank" rel="noopener" class="underline text-sky-700 font-bold">在 Google 地圖查看</a>`;
+        if (data.found && data.rating) {
+            const open = data.openNow === true ? '<span class="text-emerald-700 font-bold">目前營業中</span>' : data.openNow === false ? '<span class="text-slate-500 font-bold">目前休息中</span>' : '';
+            box.innerHTML = `<div class="font-bold text-amber-600 text-sm">${starsText(data.rating)} <span class="text-slate-900">${Number(data.rating).toFixed(1)}</span> <span class="text-slate-500 text-xs font-medium">（${Number(data.count || 0).toLocaleString()} 則評論）</span></div>
+                <div class="text-[11px] text-slate-500 mt-0.5">${open}${open ? '・' : ''}資料來源：Google 地圖，${link}</div>`;
+        } else if (data.found) {
+            box.innerHTML = `<div class="text-xs text-slate-600">Google 地圖上尚無評分。${link}</div>`;
+        } else {
+            box.innerHTML = `<div class="text-xs text-slate-600">在 Google 地圖找不到可確認的對應地點。${link}</div>`;
+        }
+    }
+    function esc2(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+    window.showPlaceRating = async function(btn) {
+        const name = btn.dataset.name, addr = btn.dataset.addr;
+        const mapsUrl = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(name + ' ' + addr);
+        const box = ratingBox(btn);
+        box.classList.remove('hidden');
+        const key = name + '|' + addr;
+        if (ratingCache.has(key)) { paintRating(box, ratingCache.get(key), mapsUrl); return; }
+        if (!navigator.onLine) { box.innerHTML = '<div class="text-xs text-amber-700 font-medium">目前離線，無法查詢評價。</div>'; return; }
+        box.innerHTML = '<div class="text-xs text-slate-500">查詢評價中…</div>';
+        btn.disabled = true;
+        try {
+            const res = await fetch(PLACE_RATING_ENDPOINT + '?name=' + encodeURIComponent(name) + '&addr=' + encodeURIComponent(addr), { cache: 'no-store' });
+            if (res.status === 404 || res.status === 503) {
+                box.innerHTML = `<div class="text-xs text-slate-600">尚未啟用站內評分。<a href="${esc2(mapsUrl)}" target="_blank" rel="noopener" class="underline text-sky-700 font-bold">到 Google 地圖查看星等與評論</a></div>`;
+                return;
+            }
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.message || 'error');
+            ratingCache.set(key, data);
+            paintRating(box, data, mapsUrl);
+        } catch (e) {
+            box.innerHTML = `<div class="text-xs text-slate-600">暫時無法取得評分。<a href="${esc2(mapsUrl)}" target="_blank" rel="noopener" class="underline text-sky-700 font-bold">改到 Google 地圖查看</a></div>`;
+        } finally {
+            btn.disabled = false;
+        }
+    };
+
     // ===== 全台醫院／診所名錄（資料由 tools/build_medical_data.py 產生，放在 data/medical/）=====
     (function() {
         const DIR = './data/medical/';
@@ -2691,20 +2772,31 @@ window.KB_LIFE = {
         };
         window.medShowMore = function() { medRender(false); };
         function card(r) {
-            const [name, t, district, addr, phone, dept] = r;
+            const name = r[0], t = r[1], district = r[2], addr = r[3], phone = r[4], dept = r[5], owner = r[6], acc = r[7];
             const typeName = (index.types || [])[t] || '';
             const digits = String(phone || '').split('#')[0].replace(/\D/g, '');
-            const map = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(name + ' ' + addr);
-            return `<div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-3.5">
+            const q = encodeURIComponent(name + ' ' + addr);
+            const dir = 'https://www.google.com/maps/dir/?api=1&destination=' + q;
+            const chip = (txt, cls) => `<span class="px-2 py-0.5 ${cls} rounded text-[10px] font-bold">${esc(txt)}</span>`;
+            const chips = [chip(loadedCity + (district ? ' ' + district : ''), 'bg-slate-100 text-slate-600'), chip('健保特約', 'bg-emerald-50 text-emerald-700')];
+            if (owner) chips.push(chip(owner, 'bg-slate-100 text-slate-600'));
+            if (acc && acc[0]) chips.push(chip('醫院評鑑' + acc[0], acc[0] === '優等' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'));
+            if (acc && acc[2]) chips.push(chip('教學醫院', 'bg-violet-100 text-violet-700'));
+            return `<div data-card class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
                 <div class="flex items-start justify-between gap-2">
-                    <h3 class="font-bold text-slate-900 text-sm">${esc(name)}</h3>
+                    <h3 class="font-bold text-slate-900 text-sm leading-snug">${esc(name)}</h3>
                     <span class="shrink-0 px-2 py-0.5 ${TYPE_STYLE[t] || TYPE_STYLE[3]} rounded text-[10px] font-bold">${esc(typeName)}</span>
                 </div>
-                <p class="text-xs text-slate-600 mt-1">${esc(addr)}</p>
-                ${dept ? `<p class="text-[11px] text-slate-500 mt-0.5">科別：${esc(dept)}</p>` : ''}
-                <div class="flex gap-2 mt-2">
-                    ${digits ? `<a href="tel:${digits}" class="flex-1 text-center py-2 bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs rounded-lg"><i class="fa-solid fa-phone mr-1"></i>${esc(phone)}</a>` : '<span class="flex-1 text-center py-2 bg-slate-100 text-slate-400 text-xs rounded-lg">無電話資料</span>'}
-                    <a href="${map}" target="_blank" rel="noopener" class="px-3 py-2 bg-white border border-slate-300 hover:border-sky-500 text-sky-700 font-bold text-xs rounded-lg"><i class="fa-solid fa-location-dot mr-1"></i>地圖</a>
+                <div class="flex flex-wrap gap-1 mt-1.5">${chips.join('')}</div>
+                <p class="text-xs text-slate-700 mt-2"><span class="text-slate-400">地址　</span>${esc(addr)} <button type="button" onclick="copyText(this, '${esc(addr).replace(/'/g, '')}')" class="ml-1 text-[11px] text-sky-700 font-bold underline">複製</button></p>
+                <p class="text-xs text-slate-700 mt-1"><span class="text-slate-400">電話　</span><span class="font-medium select-all">${esc(phone || '無電話資料')}</span></p>
+                ${dept ? `<p class="text-xs text-slate-700 mt-1"><span class="text-slate-400">科別　</span>${esc(dept)}</p>` : ''}
+                ${acc && acc[0] ? `<p class="text-xs text-slate-700 mt-1"><span class="text-slate-400">評鑑　</span>醫院評鑑${esc(acc[0])}${acc[1] ? '（效期至 ' + esc(acc[1]) + '）' : ''}${acc[2] ? '・教學醫院' : ''}</p>` : ''}
+                <div data-rating class="hidden mt-2 p-2.5 bg-amber-50 border border-amber-100 rounded-xl"></div>
+                <div class="grid grid-cols-3 gap-2 mt-3">
+                    <button type="button" data-name="${esc(name)}" data-addr="${esc(addr)}" onclick="showPlaceRating(this)" class="py-2.5 bg-white border border-amber-300 text-amber-700 font-bold text-xs rounded-lg"><i class="fa-solid fa-star mr-1"></i>評價</button>
+                    <a href="${dir}" target="_blank" rel="noopener" class="py-2.5 text-center bg-white border border-sky-300 text-sky-700 font-bold text-xs rounded-lg"><i class="fa-solid fa-route mr-1"></i>導航</a>
+                    ${digits ? `<button type="button" onclick="confirmCall('${esc(phone).replace(/'/g, '')}', '${esc(name).replace(/'/g, '')}')" class="py-2.5 bg-white border border-teal-300 text-teal-700 font-bold text-xs rounded-lg"><i class="fa-solid fa-phone mr-1"></i>撥打</button>` : '<span class="py-2.5 text-center bg-slate-100 text-slate-400 text-xs rounded-lg">無電話</span>'}
                 </div>
             </div>`;
         }
