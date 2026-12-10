@@ -521,6 +521,7 @@
             <select id="med-district" onchange="medRender(true)" class="px-3 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-sky-500" disabled><option value="">全部鄉鎮市區</option></select>
         </div>
         <div class="flex flex-wrap gap-1.5 mb-2" id="med-type-chips"></div>
+        <select id="med-open" onchange="medRender(true)" class="w-full mb-2 px-3 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-sky-500"><option value="">看診時段：不限</option><option value="today">今天有看診</option><option value="am">今天上午有看診</option><option value="pm">今天下午有看診</option><option value="eve">今天晚上有看診</option></select>
         <input type="text" id="med-keyword" oninput="medRender(true)" placeholder="搜尋院所名稱、地址或科別（例如：小兒科、牙科、骨科）" class="w-full px-4 py-3 bg-white border border-slate-300 rounded-xl font-medium text-xs mb-3 focus:outline-none focus:ring-2 focus:ring-sky-500">
         <div id="med-status" class="text-xs text-slate-500 mb-2"></div>
         <div id="med-list" class="space-y-2"></div>
@@ -2773,9 +2774,19 @@ window.KB_LIFE = {
             if (!loadedCity) return;
             const district = $('med-district').value;
             const q = norm($('med-keyword').value).trim();
+            const openSel = $('med-open') ? $('med-open').value : '';
+            const ti = todayIdx();
+            const openOk = r => {
+                if (!openSel) return true;
+                const b = r[8];
+                if (!b || b.length < 21) return false;
+                const a = b[ti] === '1', p = b[7 + ti] === '1', e = b[14 + ti] === '1';
+                return openSel === 'today' ? (a || p || e) : openSel === 'am' ? a : openSel === 'pm' ? p : e;
+            };
             filtered = records.filter(r =>
                 (activeType < 0 || r[1] === activeType) &&
                 (!district || r[2] === district) &&
+                openOk(r) &&
                 (!q || norm(r[0] + r[3] + r[5]).includes(q)));
             if (reset) shown = 0;
             const list = $('med-list');
@@ -2841,8 +2852,25 @@ window.KB_LIFE = {
             }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 });
         };
 
+        const DAY_NAMES = ['一', '二', '三', '四', '五', '六', '日'];
+        function todayIdx() { return (new Date().getDay() + 6) % 7; }   // 週一=0 … 週日=6
+        function hoursBlock(bits, isPharm) {
+            const lab = isPharm ? '營業' : '看診';
+            if (!bits || bits.length < 21) {
+                return `<p class="text-xs text-slate-400 mt-1"><span>${lab}　</span>無固定時段資料，請電話確認</p>`;
+            }
+            const ti = todayIdx(), names = ['上午', '下午', '晚上'];
+            const on = '<span class="text-teal-700 font-bold">●</span>', off = '<span class="text-slate-300">－</span>';
+            const summary = names.map((n, s) => n + (bits[s * 7 + ti] === '1' ? on : off)).join('　');
+            const head = DAY_NAMES.map((d, i) => `<th class="py-1 ${i === ti ? 'bg-teal-100 text-teal-800' : ''}">${d}</th>`).join('');
+            const rows = names.map((n, s) => `<tr><td class="text-left pr-2 text-slate-500 whitespace-nowrap">${n}</td>` +
+                DAY_NAMES.map((d, i) => `<td class="py-1 ${i === ti ? 'bg-teal-50' : ''}">${bits[s * 7 + i] === '1' ? on : off}</td>`).join('') + '</tr>').join('');
+            return `<details class="mt-1.5 text-xs"><summary class="cursor-pointer text-slate-700"><span class="text-slate-400">${lab}　</span>今天（週${DAY_NAMES[ti]}）${summary}<span class="text-sky-700 font-bold ml-1.5 underline">週表</span></summary>` +
+                `<table class="w-full text-center mt-1.5"><thead><tr><th></th>${head}</tr></thead><tbody>${rows}</tbody></table>` +
+                `<p class="text-[10px] text-slate-400 mt-1 leading-relaxed">● 有看診　－ 休診。這是院所自行登載的固定時段（只分上午、下午、晚上，實際鐘點依院所而定）；國定假日或臨時調整可能不同，出發前請電話確認。</p></details>`;
+        }
         function card(r) {
-            const name = r[0], t = r[1], district = r[2], addr = r[3], phone = r[4], dept = r[5], owner = r[6], acc = r[7];
+            const name = r[0], t = r[1], district = r[2], addr = r[3], phone = r[4], dept = r[5], owner = r[6], acc = r[7], hours = r[8];
             const typeName = (index.types || [])[t] || '';
             const digits = String(phone || '').split('#')[0].replace(/\D/g, '');
             const q = encodeURIComponent(name + ' ' + addr);
@@ -2862,6 +2890,7 @@ window.KB_LIFE = {
                 <p class="text-xs text-slate-700 mt-1"><span class="text-slate-400">電話　</span><span class="font-medium select-all">${esc(phone || '無電話資料')}</span></p>
                 ${dept ? `<p class="text-xs text-slate-700 mt-1"><span class="text-slate-400">科別　</span>${esc(dept)}</p>` : ''}
                 ${acc && acc[0] ? `<p class="text-xs text-slate-700 mt-1"><span class="text-slate-400">評鑑　</span>醫院評鑑${esc(acc[0])}${acc[1] ? '（效期至 ' + esc(acc[1]) + '）' : ''}${acc[2] ? '・教學醫院' : ''}</p>` : ''}
+                ${hoursBlock(hours, t === 6)}
                 <div data-rating class="hidden mt-2 p-2.5 bg-amber-50 border border-amber-100 rounded-xl"></div>
                 <div class="grid grid-cols-3 gap-2 mt-3">
                     <button type="button" data-name="${esc(name)}" data-addr="${esc(addr)}" onclick="showPlaceRating(this)" class="py-2.5 bg-white border border-amber-300 text-amber-700 font-bold text-xs rounded-lg"><i class="fa-solid fa-star mr-1"></i>評價</button>
