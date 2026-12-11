@@ -11,6 +11,9 @@ on:
         description: '是否一併收錄藥局'
         type: boolean
         default: false
+      hours_url:
+        description: '（選用）固定看診時段 CSV 的下載網址。自己電腦下載不了時，貼在這裡讓 GitHub 代為下載'
+        default: ''
 
 permissions:
   contents: write
@@ -23,6 +26,23 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Download hours CSV (optional)
+        if: ${{ inputs.hours_url != '' }}
+        env:
+          HOURS_URL: ${{ inputs.hours_url }}
+        run: |
+          case "$HOURS_URL" in
+            https://*) ;;
+            *) echo "網址必須以 https:// 開頭"; exit 1 ;;
+          esac
+          mkdir -p "${{ inputs.src }}"
+          curl -fL --retry 3 --retry-delay 5 --connect-timeout 30 --max-time 300 \
+            -A "Mozilla/5.0" -o "${{ inputs.src }}/hours_downloaded.csv" "$HOURS_URL"
+          ls -l "${{ inputs.src }}/hours_downloaded.csv"
+          if head -c 1 "${{ inputs.src }}/hours_downloaded.csv" | grep -q '<'; then
+            echo "下載到的是網頁而不是 CSV，請確認貼的是「下載檔案」的連結"; exit 1
+          fi
+          head -c 400 "${{ inputs.src }}/hours_downloaded.csv"; echo
       - name: Convert CSV to JSON
         run: python tools/build_medical_data.py --src "${{ inputs.src }}" ${{ inputs.with_pharmacy && '--with-pharmacy' || '' }}
       - name: Commit result
