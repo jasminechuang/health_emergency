@@ -2854,10 +2854,11 @@ window.KB_LIFE = {
 
         const DAY_NAMES = ['一', '二', '三', '四', '五', '六', '日'];
         function todayIdx() { return (new Date().getDay() + 6) % 7; }   // 週一=0 … 週日=6
-        function hoursBlock(bits, isPharm) {
+        function hoursBlock(bits, isPharm, name, addr, note) {
             const lab = isPharm ? '營業' : '看診';
+            const noteHtml = note ? `<p class="text-[11px] text-amber-800 mt-1">院所備註：${esc(note)}</p>` : '';
             if (!bits || bits.length < 21) {
-                return `<p class="text-xs text-slate-400 mt-1"><span>${lab}　</span>無固定時段資料，請電話確認</p>`;
+                return `<p class="text-xs text-slate-400 mt-1"><span>${lab}　</span>無固定時段資料。可<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(name + ' ' + addr)}" target="_blank" rel="noopener" class="underline text-sky-700 font-bold">到 Google 地圖查看營業時間</a>，或電話確認。</p>${noteHtml}`;
             }
             const ti = todayIdx(), names = ['上午', '下午', '晚上'];
             const on = '<span class="text-teal-700 font-bold">●</span>', off = '<span class="text-slate-300">－</span>';
@@ -2867,10 +2868,10 @@ window.KB_LIFE = {
                 DAY_NAMES.map((d, i) => `<td class="py-1 ${i === ti ? 'bg-teal-50' : ''}">${bits[s * 7 + i] === '1' ? on : off}</td>`).join('') + '</tr>').join('');
             return `<details class="mt-1.5 text-xs"><summary class="cursor-pointer text-slate-700"><span class="text-slate-400">${lab}　</span>今天（週${DAY_NAMES[ti]}）${summary}<span class="text-sky-700 font-bold ml-1.5 underline">週表</span></summary>` +
                 `<table class="w-full text-center mt-1.5"><thead><tr><th></th>${head}</tr></thead><tbody>${rows}</tbody></table>` +
-                `<p class="text-[10px] text-slate-400 mt-1 leading-relaxed">● 有看診　－ 休診。這是院所自行登載的固定時段（只分上午、下午、晚上，實際鐘點依院所而定）；國定假日或臨時調整可能不同，出發前請電話確認。</p></details>`;
+                `<p class="text-[10px] text-slate-400 mt-1 leading-relaxed">● 有看診　－ 休診。這是院所自行登載的固定時段（只分上午、下午、晚上，實際鐘點依院所而定）；國定假日或臨時調整可能不同，出發前請電話確認。</p></details>${noteHtml}`;
         }
         function card(r) {
-            const name = r[0], t = r[1], district = r[2], addr = r[3], phone = r[4], dept = r[5], owner = r[6], acc = r[7], hours = r[8];
+            const name = r[0], t = r[1], district = r[2], addr = r[3], phone = r[4], dept = r[5], owner = r[6], acc = r[7], hours = r[8], hnote = r[9];
             const typeName = (index.types || [])[t] || '';
             const digits = String(phone || '').split('#')[0].replace(/\D/g, '');
             const q = encodeURIComponent(name + ' ' + addr);
@@ -2890,7 +2891,7 @@ window.KB_LIFE = {
                 <p class="text-xs text-slate-700 mt-1"><span class="text-slate-400">電話　</span><span class="font-medium select-all">${esc(phone || '無電話資料')}</span></p>
                 ${dept ? `<p class="text-xs text-slate-700 mt-1"><span class="text-slate-400">科別　</span>${esc(dept)}</p>` : ''}
                 ${acc && acc[0] ? `<p class="text-xs text-slate-700 mt-1"><span class="text-slate-400">評鑑　</span>醫院評鑑${esc(acc[0])}${acc[1] ? '（效期至 ' + esc(acc[1]) + '）' : ''}${acc[2] ? '・教學醫院' : ''}</p>` : ''}
-                ${hoursBlock(hours, t === 6)}
+                ${hoursBlock(hours, t === 6, name, addr, hnote)}
                 <div data-rating class="hidden mt-2 p-2.5 bg-amber-50 border border-amber-100 rounded-xl"></div>
                 <div class="grid grid-cols-3 gap-2 mt-3">
                     <button type="button" data-name="${esc(name)}" data-addr="${esc(addr)}" onclick="showPlaceRating(this)" class="py-2.5 bg-white border border-amber-300 text-amber-700 font-bold text-xs rounded-lg"><i class="fa-solid fa-star mr-1"></i>評價</button>

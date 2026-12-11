@@ -20,8 +20,8 @@
        同樣放進 data-src/。程式會自動辨識（欄位含「醫院評鑑評鑑結果」），並比對到醫院卡片上，
        顯示「醫院評鑑合格」「教學醫院」與效期；只比對醫院（醫學中心、區域醫院、地區醫院），診所沒有此資料。
 （選用）看診時段：到 https://data.gov.tw/dataset/39291 下載「全民健康保險特約院所固定服務時段」CSV，
-       同樣放進 data-src/。程式會自動辨識（欄位含「看診星期」），把每家院所「週一到週日 × 上午／下午／晚上」
-       的開診情形存進卡片資料。此為院所自行登載，只有時段（上午／下午／晚上），沒有確切鐘點。
+       同樣放進 data-src/（CSV 或 JSON 皆可）。程式會自動辨識（欄位含「看診星期」），把每家院所
+       「週一到週日 × 上午／下午／晚上」的開診情形與院所備註存進卡片資料。此為院所自行登載，只有時段（上午／下午／晚上），沒有確切鐘點。
 本程式只收錄「仍在營業」的機構（有終止合約或歇業日期且早於今天者會被排除）。
 只使用 Python 標準函式庫。
 """
@@ -38,7 +38,29 @@ def norm_key(k):
     return re.sub(r'\s+', '', (k or '').replace('\ufeff', ''))
 
 
+def read_json_rows(path):
+    import json
+    for enc in ('utf-8-sig', 'utf-8', 'cp950'):
+        try:
+            with open(path, encoding=enc) as f:
+                data = json.load(f)
+            break
+        except (UnicodeDecodeError, UnicodeError):
+            continue
+    else:
+        raise ValueError('無法讀取 JSON：' + path)
+    if isinstance(data, dict):
+        data = next((v for v in data.values() if isinstance(v, list)), [])
+    rows = []
+    for item in data:
+        if isinstance(item, dict):
+            rows.append({norm_key(k): ('' if v is None else str(v)).strip() for k, v in item.items()})
+    return rows
+
+
 def read_rows(path):
+    if path.lower().endswith('.json'):
+        return read_json_rows(path)
     last = None
     for enc in ('utf-8-sig', 'utf-8', 'cp950', 'big5'):
         try:
@@ -178,9 +200,9 @@ def main():
     ap.add_argument('--with-pharmacy', action='store_true')
     a = ap.parse_args()
 
-    files = sorted(glob.glob(os.path.join(a.src, '*.csv')))
+    files = sorted(glob.glob(os.path.join(a.src, '*.csv')) + glob.glob(os.path.join(a.src, '*.json')))
     if not files:
-        sys.exit('在 %s 找不到任何 .csv 檔，請先下載健保特約醫事機構的 CSV。' % a.src)
+        sys.exit('在 %s 找不到任何 .csv 或 .json 檔，請先下載健保特約醫事機構的資料。' % a.src)
 
     today = datetime.date.today()
     seen, by_city = set(), {}
@@ -290,12 +312,16 @@ def main():
             if not code or len(wk) < 21 or (status and status not in ('0', '')):
                 continue
             year = first(r, '看診年度')
+            note = first(r, '看診備註')
+            if note in ('-', '－', '無', 'None'):
+                note = ''
             if code not in latest or year >= latest[code][0]:
-                latest[code] = (year, wk[:21])
+                latest[code] = (year, wk[:21], note[:80])
         type_by_code = {c: rec[1] for c, rec in code_map.items()}
         open_char, cnt, flipped = detect_open_char([(c, v[1]) for c, v in latest.items()], type_by_code)
+        n_note = 0
         n_ok = 0
-        for code, (year, wk) in latest.items():
+        for code, (year, wk, note) in latest.items():
             rec = code_map.get(code)
             if rec is None:
                 continue
@@ -303,9 +329,12 @@ def main():
             while len(rec) < 8:
                 rec.append('')
             rec[8:] = [bits]
+            if note:
+                rec.append(note)
+                n_note += 1
             n_ok += 1
         hours_stats = {'時段資料筆數': len(latest), '成功比對到院所': n_ok, '無法比對': len(latest) - n_ok,
-                       '開診代號判定': open_char + ('（與官方說明相反，請確認）' if flipped else '（與官方說明相同）'),
+                       '含院所備註': n_note, '開診代號判定': open_char + ('（與官方說明相反，請確認）' if flipped else '（與官方說明相同）'),
                        '醫院週一至五上午 N/Y 次數': '%d / %d' % (cnt['N'], cnt['Y'])}
 
     os.makedirs(a.out, exist_ok=True)
